@@ -44,8 +44,8 @@ def _qwen3_extra_body(tts_model, clone_profile=None, instructions=None):
     - ``lang_code``: mlx-audio's server default is "a", Kokoro's code for US
       English, meaningless to Qwen3-TTS, which uses words from its
       codec_language_id ("auto", "french", ...). Set VOICEMODE_TTS_LANG_CODE.
-    - ``instruct``: CustomVoice models take a tone/style instruction, so
-      converse's tts_instructions are forwarded to them.
+    - ``instruct``: CustomVoice models take a tone/style instruction:
+      converse's tts_instructions, else VOICEMODE_TTS_INSTRUCT.
     """
     from . import config as _config
 
@@ -60,8 +60,10 @@ def _qwen3_extra_body(tts_model, clone_profile=None, instructions=None):
     if clone_profile:
         body["ref_audio"] = clone_profile.ref_audio
         body["ref_text"] = clone_profile.ref_text
-    elif instructions:
-        body["instruct"] = instructions
+    else:
+        instruct = instructions or getattr(_config, "TTS_INSTRUCT", None)
+        if instruct:
+            body["instruct"] = instruct
     return body
 
 logger = logging.getLogger("voicemode")

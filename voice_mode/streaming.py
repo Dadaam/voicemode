@@ -328,6 +328,22 @@ class StreamMetrics:
     transport_interrupted: bool = False
 
 
+def _qwen3_tempo(request_params: dict) -> Optional[float]:
+    """Speed factor to apply locally for a Qwen3-TTS request, or None.
+
+    mlx-audio's Qwen3-TTS ignores the OpenAI ``speed`` field, so the streamed
+    PCM is time-stretched client side instead (see voice_mode.tempo).
+    """
+    model = str(request_params.get("model") or "").lower()
+    speed = request_params.get("speed")
+    if "qwen3-tts" not in model or not speed:
+        return None
+    speed = float(speed)
+    if abs(speed - 1.0) < 0.01:
+        return None
+    return speed
+
+
 async def stream_pcm_audio(
     text: str,
     openai_client,
@@ -410,7 +426,14 @@ async def stream_pcm_audio(
             playing = True
 
             # Stream chunks as they arrive
-            async for chunk in response.iter_bytes(chunk_size=STREAM_CHUNK_SIZE):
+            chunks = response.iter_bytes(chunk_size=STREAM_CHUNK_SIZE)
+            tempo = _qwen3_tempo(request_params)
+            if tempo:
+                # Qwen3-TTS ignores `speed`: change tempo locally, pitch kept.
+                from .tempo import stretch_stream
+                logger.info(f"  • Qwen3-TTS tempo: {tempo}x (local WSOLA)")
+                chunks = stretch_stream(chunks, tempo)
+            async for chunk in chunks:
                 if not chunk:
                     continue
                 if playing:

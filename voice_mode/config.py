@@ -933,6 +933,9 @@ TTS_MODELS = parse_comma_list("VOICEMODE_TTS_MODELS", "tts-1,tts-1-hd,gpt-4o-min
 # auto, french, english, german, spanish, ...). "auto" lets the model infer
 # the language from the text; naming it gives steadier pronunciation.
 TTS_LANG_CODE = os.getenv("VOICEMODE_TTS_LANG_CODE", "auto").strip().lower() or "auto"
+# Default style instruction for Qwen3-TTS CustomVoice models (tone, pace,
+# timbre), e.g. "Voix féminine grave et posée". Per-call tts_instructions win.
+TTS_INSTRUCT = os.getenv("VOICEMODE_TTS_INSTRUCT", "").strip() or None
 STT_MODEL = os.getenv("VOICEMODE_STT_MODEL", "whisper-1")
 # Whether the user set VOICEMODE_STT_MODEL themselves (env or voicemode.env).
 # When they did not, the "whisper-1" default above is only a fallback, and a
@@ -1036,7 +1039,7 @@ def reload_configuration():
     # Update global configuration variables
     global TTS_VOICES, TTS_MODELS, TTS_BASE_URLS, STT_BASE_URLS, STT_MODEL, STT_MODELS
     global STT_MODEL_EXPLICIT
-    global TTS_MODELS_BY_PROVIDER, TTS_LANG_CODE
+    global TTS_MODELS_BY_PROVIDER, TTS_LANG_CODE, TTS_INSTRUCT
     global STT_RETRY_ATTEMPTS, STT_RETRY_BACKOFF, STT_RETRY_BACKOFF_MAX
     global STT_TIMEOUT, STT_TIMEOUT_LOCAL
     TTS_BASE_URLS = parse_comma_list("VOICEMODE_TTS_BASE_URLS", "http://127.0.0.1:8880/v1,https://api.openai.com/v1")
@@ -1045,6 +1048,7 @@ def reload_configuration():
     TTS_MODELS = parse_comma_list("VOICEMODE_TTS_MODELS", "tts-1,tts-1-hd,gpt-4o-mini-tts")
     TTS_MODELS_BY_PROVIDER = parse_provider_models("VOICEMODE_TTS_MODELS")
     TTS_LANG_CODE = os.getenv("VOICEMODE_TTS_LANG_CODE", "auto").strip().lower() or "auto"
+    TTS_INSTRUCT = os.getenv("VOICEMODE_TTS_INSTRUCT", "").strip() or None
     STT_MODEL = os.getenv("VOICEMODE_STT_MODEL", "whisper-1")
     STT_MODEL_EXPLICIT = bool(os.getenv("VOICEMODE_STT_MODEL"))
     STT_MODELS = parse_comma_list("VOICEMODE_STT_MODELS", "")
