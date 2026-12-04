@@ -31,6 +31,39 @@ from .utils import (
 )
 from .audio_player import NonBlockingAudioPlayer
 
+
+def _qwen3_extra_body(tts_model, clone_profile=None, instructions=None):
+    """mlx-audio request fields for Qwen3-TTS, or None for other models.
+
+    Covers the clone path (Base model + reference clip) and the preset-speaker
+    path (CustomVoice models such as Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit).
+
+    - ``stream``/``streaming_interval``: without ``stream: true`` mlx-audio
+      buffers the whole generation before replying (TTFA of several seconds);
+      0.3s gives TTFA around 0.4s.
+    - ``lang_code``: mlx-audio's server default is "a", Kokoro's code for US
+      English, meaningless to Qwen3-TTS, which uses words from its
+      codec_language_id ("auto", "french", ...). Set VOICEMODE_TTS_LANG_CODE.
+    - ``instruct``: CustomVoice models take a tone/style instruction, so
+      converse's tts_instructions are forwarded to them.
+    """
+    from . import config as _config
+
+    is_qwen3 = bool(tts_model) and "qwen3-tts" in str(tts_model).lower()
+    if not clone_profile and not is_qwen3:
+        return None
+    body = {
+        "stream": True,
+        "streaming_interval": 0.3,
+        "lang_code": getattr(_config, "TTS_LANG_CODE", "auto") or "auto",
+    }
+    if clone_profile:
+        body["ref_audio"] = clone_profile.ref_audio
+        body["ref_text"] = clone_profile.ref_text
+    elif instructions:
+        body["instruct"] = instructions
+    return body
+
 logger = logging.getLogger("voicemode")
 
 
@@ -315,20 +348,13 @@ async def text_to_speech(
         # before flushing each chunk. The server default is 2.0s, which
         # gives TTFA ~1.8s; 0.3s gives TTFA ~0.4s with no underruns in
         # testing on ms2.
-        if clone_profile:
-            request_params["extra_body"] = {
-                "ref_audio": clone_profile.ref_audio,
-                "ref_text": clone_profile.ref_text,
-                "stream": True,
-                "streaming_interval": 0.3,
-                # mlx-audio's server default for lang_code is "a", which is
-                # Kokoro's code for US English and is meaningless to Qwen3-TTS.
-                # Qwen3 uses word codes from its codec_language_id ("auto",
-                # "english", "chinese", etc.). "auto" lets the model detect
-                # language from the input text.
-                "lang_code": "auto",
-            }
-            logger.info(f"  • Voice clone: {clone_profile.name} (ref: {clone_profile.ref_audio})")
+        extra_body = _qwen3_extra_body(tts_model, clone_profile, instructions)
+        if extra_body:
+            request_params["extra_body"] = extra_body
+            if clone_profile:
+                logger.info(f"  • Voice clone: {clone_profile.name} (ref: {clone_profile.ref_audio})")
+            else:
+                logger.info(f"  • Qwen3-TTS: streaming, lang_code={extra_body['lang_code']}")
         
         # Track generation time
         generation_start = time.perf_counter()
@@ -746,15 +772,9 @@ async def synthesize_tts_audio(
             request_params["instructions"] = instructions
         if speed is not None:
             request_params["speed"] = speed
-        if clone_profile:
-            # mlx-audio clone path (see text_to_speech for the rationale on each key)
-            request_params["extra_body"] = {
-                "ref_audio": clone_profile.ref_audio,
-                "ref_text": clone_profile.ref_text,
-                "stream": True,
-                "streaming_interval": 0.3,
-                "lang_code": "auto",
-            }
+        extra_body = _qwen3_extra_body(tts_model, clone_profile, instructions)
+        if extra_body:
+            request_params["extra_body"] = extra_body
 
         generation_start = time.perf_counter()
         if provider == "cartesia":
